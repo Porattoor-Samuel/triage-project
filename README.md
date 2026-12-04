@@ -49,6 +49,8 @@ data/sample_emails.csv  18 synthetic labelled emails
 data/security_scenarios.csv  15 synthetic security and phishing cases
 data/advanced_threat_scenarios.csv  15 synthetic advanced-threat cases and benign controls
 data/threat_type_accuracy.csv  70 balanced synthetic cases across seven threat types
+data/threat_type_accuracy_300.csv  300 balanced synthetic cases across ten threat types
+data/threat_only_recall_150.csv  150 synthetic threat-only cases across ten threat types
 data/student_inbox.csv  15 synthetic messages across student topics
 data/timetable_edge_cases.csv  15 synthetic timetable and edge cases
 data/phishing-dataset-variation.csv  Labeled URL-feature training data for the URL model
@@ -60,22 +62,35 @@ The dashboard sidebar lets you switch between the built-in test sets. The
 advanced threat set covers business-email compromise, attachment warning
 indicators, sender/header spoofing, QR-code credential theft, and malicious
 links. It uses reserved example domains and inert attachment names, not real
-malware or live phishing destinations. Attachment and authentication-header
-columns document intended test inputs; the current parser does not inspect
-those fields, so those cases are expected to reveal detection gaps. Evaluate
-that set with `python evaluate.py data/advanced_threat_scenarios.csv`.
+malware or live phishing destinations. The parser reads attachment names,
+authentication-result headers, and reply-to addresses from EML/CSV inputs; it
+does not inspect attachment contents or independently validate email
+authentication. Evaluate that set with
+`python evaluate.py data/advanced_threat_scenarios.csv`.
 
-For per-type threat accuracy, select **Threat-type accuracy tests (70)** in the
-dashboard or run `python evaluate.py data/threat_type_accuracy.csv`. It has ten
-cases per category (five expected threats and five benign controls) and reports
-threat accuracy by category. It covers business-email compromise, attachment
-indicators, sender/authentication spoofing, executive impersonation, credential
-and QR phishing, suspicious links, and pressure/false promises. The extra
-attachment and header columns are test notes only; the current parser does not
-inspect them. URL examples are analyzed as text and the evaluator does not open
-or resolve them. These are small, synthetic demonstration results, not
-real-world accuracy estimates; a 100% score means only that all ten cases in
-that category were classified correctly.
+For per-type threat accuracy, select **Threat-type accuracy tests (70)** or
+**Expanded threat-type tests (300)** in the dashboard, or run
+`python evaluate.py data/threat_type_accuracy.csv` and
+`python evaluate.py data/threat_type_accuracy_300.csv`, respectively. The
+expanded set has ten categories with 30 cases each (15 expected threats and 15
+benign controls). It covers business-email compromise, attachment indicators,
+sender/authentication spoofing, executive impersonation, credential phishing,
+QR-code phishing, suspicious links, pressure and false promises, invoice
+redirection, and IT/helpdesk impersonation. Attachment names and
+authentication/reply-to metadata are analyzed when supplied in the CSV. URL
+examples are analyzed as text and the evaluator does not open or resolve them. These are synthetic,
+template-varied demonstration cases, not an independently collected dataset or
+a real-world accuracy estimate; a 100% score means only that all cases in this
+set were classified correctly.
+
+To check detection on threats only, select **Threat-only recall tests (150)**
+or run `python evaluate.py data/threat_only_recall_150.csv`. This set contains
+the 150 threat-labeled cases from the expanded 300-case synthetic set, across
+the same ten categories. Because it has no benign cases, its score is **recall
+(sensitivity)**, not overall accuracy; it cannot measure false positives.
+This is still synthetic and is not a real-world estimate. A real-world
+assessment requires independently verified, representative threat emails and
+benign controls that were not used to tune the rules.
 
 Uploaded
 `.eml`, `.csv`, and `.mbox` files are analyzed alongside the selected set;
@@ -118,7 +133,10 @@ and Outlook on the web (`outlook.live.com`, `outlook.office.com`,
 checks for an open message and opens the TRIAGE overlay when a message is
 detected, then saves recent results in the browser's extension storage. Message
 content is analyzed in the browser and is not sent to the Streamlit app or a
-remote service.
+remote service. The extension shares the text-based business-email and risky
+attachment-name checks, but it does not inspect attachment contents or read
+authentication/reply-to metadata; those metadata checks are available in the
+Python dashboard when the input file contains those fields.
 If a message is marked **Suspicious** or **Needs caution**, its page overlay lets
 you mark it as safe or undo that mark later. This is a personal annotation:
 TRIAGE keeps the original automated score and evidence unchanged, and the
@@ -157,9 +175,10 @@ applications or Outlook desktop.
 
 * **EML** – standard `.eml` files (plain text or HTML bodies; links in `<a href>` are extracted).
 * **MBOX** – Gmail Takeout mailbox archives.
-* **CSV** – columns `sender, subject, body` plus optional `date, id`; common
-  Outlook export headers such as `From: (Address)` and `Received` are also
-  supported. For evaluation add
+* **CSV** – columns `sender, subject, body` plus optional `date, id`,
+  `attachment_name`, `authentication_headers`, and `reply_to`; common Outlook
+  export headers such as `From: (Address)` and `Received` are also supported.
+  For evaluation add
   `expected_threat, expected_priority, expected_topic`.
 
 ## How scoring works
@@ -168,7 +187,8 @@ Each rule adds or subtracts points and records the evidence, so every label can 
 
 * **Threat:** score ≥ 5 → *Suspicious*, ≥ 2 → *Needs caution*, otherwise *No warning signs found*.
   Examples: payment request +3, urgent wording +2, login/OTP request +3, raw-IP link +3, URL shortener +2,
-  look-alike domain +3, official-sounding mail from a free address +2, trusted domain −2.
+  look-alike domain +3, official-sounding mail from a free address +2, sensitive records sent to a personal address +3,
+  risky attachment type +2/+3, multiple authentication failures +3, trusted domain −2.
 * **Priority:** score ≥ 3 → *High*, ≤ −1 → *Low*. Important keywords +2, a date within 2 days +3,
   suspicious threat +3, newsletter-type wording −2.
 * **Topic:** keyword hits (subject hits count double); at least 2 points needed, else *Other*.

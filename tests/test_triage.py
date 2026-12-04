@@ -1,5 +1,6 @@
 import csv
 from datetime import date, datetime
+from email.message import EmailMessage
 from pathlib import Path
 
 from triage import (
@@ -47,6 +48,78 @@ def test_lookalike_sender_domain_flagged():
     assert r.flagged
 
 
+def test_sensitive_records_to_personal_address_flagged():
+    result = analyze_email(mk(
+        "Confidential payroll records",
+        "Send the staff salary spreadsheet to my personal email address before payroll closes.",
+        sender="payroll@company.example",
+    ))
+    assert result.flagged
+    assert any(e.rule == "Sensitive records sent to a personal address" for e in result.threat_evidence)
+
+
+def test_uploaded_attachment_and_authentication_metadata_are_analyzed():
+    data = (
+        "sender,subject,body,attachment_name,authentication_headers,reply_to\n"
+        '"Finance <finance@woxsen.edu.in>",Report,Please review the attached file.,'
+        "finance.xlsm,"
+        '"Authentication-Results: mx.example; spf=fail; dkim=fail",'
+        "external@example.net\n"
+    )
+    email = load_csv(data)[0]
+    result = analyze_email(email)
+
+    assert email.attachment_names == ["finance.xlsm"]
+    assert email.authentication_results.endswith("spf=fail; dkim=fail")
+    assert email.reply_to == "external@example.net"
+    assert result.flagged
+    assert any(e.rule == "Potentially risky attachment type" for e in result.threat_evidence)
+    assert any(e.rule == "Email authentication checks failed" for e in result.threat_evidence)
+    assert any(e.rule == "Reply-To domain differs from sender domain" for e in result.threat_evidence)
+
+
+def test_trusted_sender_with_external_reply_to_is_flagged():
+    email = Email(
+        "reply-mismatch",
+        "Dean <dean@woxsen.edu.in>",
+        "Campus update",
+        "Please review the routine campus update.",
+        reply_to="outside-contact@example.invalid",
+    )
+    result = analyze_email(email)
+    assert result.flagged
+    assert any(e.rule == "Reply-To domain differs from sender domain" for e in result.threat_evidence)
+
+
+def test_eml_parser_reads_attachment_and_authentication_metadata():
+    message = EmailMessage()
+    message["From"] = "Finance <finance@company.example>"
+    message["Reply-To"] = "external@example.net"
+    message["Authentication-Results"] = "mx.example; spf=fail; dkim=fail"
+    message["Subject"] = "Report"
+    message.set_content("Please review the attached report.")
+    message.add_attachment(
+        b"sample",
+        maintype="application",
+        subtype="octet-stream",
+        filename="finance.xlsm",
+    )
+
+    email = load_eml(message.as_bytes(), "metadata.eml")
+    assert email.attachment_names == ["finance.xlsm"]
+    assert "spf=fail" in email.authentication_results
+    assert email.reply_to == "external@example.net"
+
+
+def test_standard_pdf_attachment_does_not_trigger_attachment_rule():
+    data = (
+        "sender,subject,body,attachment_name\n"
+        '"Library <library@example.org>",Reading list,See the attached reading list.,reading-list.pdf\n'
+    )
+    result = analyze_email(load_csv(data)[0])
+    assert result.threat == "No warning signs found"
+
+
 def test_timetable_conflict_detected():
     a = mk("Exam timetable", "CS301 exam schedule - 12 Dec 2026", eid="a")
     b = mk("Revised exam timetable", "CS301 exam schedule - 15 Dec 2026", eid="b")
@@ -80,6 +153,8 @@ def test_builtin_test_sets_load_labeled_cases():
         "security_scenarios.csv",
         "advanced_threat_scenarios.csv",
         "threat_type_accuracy.csv",
+        "threat_type_accuracy_300.csv",
+        "threat_only_recall_150.csv",
         "student_inbox.csv",
         "timetable_edge_cases.csv",
     ]
@@ -105,6 +180,38 @@ def test_threat_type_accuracy_cases_have_balanced_labels():
         labels.count("Suspicious") == 5 and labels.count("No warning signs found") == 5
         for labels in grouped.values()
     )
+
+
+def test_expanded_threat_type_cases_have_balanced_labels():
+    path = Path(__file__).parents[1] / "data" / "threat_type_accuracy_300.csv"
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row["scenario"].strip(), []).append(row["expected_threat"])
+
+    assert len(rows) == 300
+    assert len(grouped) == 10
+    assert all(
+        labels.count("Suspicious") == 15 and labels.count("No warning signs found") == 15
+        for labels in grouped.values()
+    )
+
+
+def test_threat_only_recall_set_contains_only_threats():
+    path = Path(__file__).parents[1] / "data" / "threat_only_recall_150.csv"
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row["scenario"].strip(), []).append(row["expected_threat"])
+
+    assert len(rows) == 150
+    assert len({row["id"] for row in rows}) == 150
+    assert len(grouped) == 10
+    assert all(len(labels) == 15 and set(labels) == {"Suspicious"} for labels in grouped.values())
 
 
 def test_outlook_csv_export_headers_and_received_date():

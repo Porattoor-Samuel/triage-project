@@ -17,13 +17,23 @@ path = Path(sys.argv[1] if len(sys.argv) > 1 else "data/sample_emails.csv")
 emails = load_csv(path.read_bytes())
 results = analyze_all(emails)
 labelled = [r for r in results if r.email.expected]
+expected_threats = [
+    r.email.expected.get("threat")
+    for r in labelled
+    if r.email.expected.get("threat")
+]
+threat_only = bool(expected_threats) and all(label == "Suspicious" for label in expected_threats)
+threat_metric = "Threat recall" if threat_only else "Threat accuracy"
 with path.open("r", encoding="utf-8-sig", newline="") as stream:
     scenarios = {
         row.get("id", "").strip(): row.get("scenario", "").strip()
         for row in csv.DictReader(stream)
     }
 
-print(f"Test emails used: {len(labelled)}\n")
+print(f"Test emails used: {len(labelled)}")
+if threat_only:
+    print("Threat-only set: recall is reported; benign cases are required for overall accuracy and false-positive rate.")
+print()
 
 # Threat is compared as flagged (Suspicious / Needs caution) vs not flagged.
 correct = Counter()
@@ -62,12 +72,14 @@ for r in labelled:
 
 for dim in ("threat", "priority", "topic"):
     if totals[dim]:
-        print(f"{dim.capitalize():<9} accuracy: {correct[dim]}/{totals[dim]} = {100 * correct[dim] / totals[dim]:.1f}%")
+        metric = threat_metric if dim == "threat" else f"{dim.capitalize()} accuracy"
+        print(f"{metric:<16}: {correct[dim]}/{totals[dim]} = {100 * correct[dim] / totals[dim]:.1f}%")
     else:
         print(f"{dim.capitalize():<9} accuracy: not labeled")
 
 if scenario_totals:
-    print("\nThreat accuracy by scenario:")
+    scenario_metric = "Threat recall" if threat_only else "Threat accuracy"
+    print(f"\n{scenario_metric} by scenario:")
     for scenario in sorted(scenario_totals):
         count = scenario_totals[scenario]
         print(f"  {scenario:<40} {scenario_correct[scenario]}/{count} = {100 * scenario_correct[scenario] / count:.1f}%")
@@ -75,9 +87,12 @@ if scenario_totals:
 print(f"\nMissed risky emails      : {len(missed)}")
 for r in missed:
     print(f"  - {r.email.id}: {r.email.subject}  (score {r.threat_score})")
-print(f"Safe emails wrongly flagged: {len(false_flags)}")
-for r in false_flags:
-    print(f"  - {r.email.id}: {r.email.subject}  ({r.threat}, score {r.threat_score})")
+if threat_only:
+    print("False positives          : not measurable (this set has no benign cases)")
+else:
+    print(f"Safe emails wrongly flagged: {len(false_flags)}")
+    for r in false_flags:
+        print(f"  - {r.email.id}: {r.email.subject}  ({r.threat}, score {r.threat_score})")
 print(f"Wrong priority           : {len(wrong_priority)}")
 for r in wrong_priority:
     print(f"  - {r.email.id}: expected {r.email.expected.get('priority')}, got {r.priority} (score {r.priority_score})")

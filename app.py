@@ -27,6 +27,8 @@ TEST_SETS = {
     "Security and phishing (15)": SAMPLE.parent / "security_scenarios.csv",
     "Advanced threat scenarios (15)": SAMPLE.parent / "advanced_threat_scenarios.csv",
     "Threat-type accuracy tests (70)": SAMPLE.parent / "threat_type_accuracy.csv",
+    "Expanded threat-type tests (300)": SAMPLE.parent / "threat_type_accuracy_300.csv",
+    "Threat-only recall tests (150)": SAMPLE.parent / "threat_only_recall_150.csv",
     "Student inbox topics (15)": SAMPLE.parent / "student_inbox.csv",
     "Timetable and edge cases (15)": SAMPLE.parent / "timetable_edge_cases.csv",
     "Uploaded files only": None,
