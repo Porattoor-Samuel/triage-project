@@ -17,52 +17,105 @@
     payment: [
       "registration fee", "processing fee", "security deposit", "refundable", "payment", "pay",
       "deposit", "transfer", "send money", "upi", "bank details", "gift card", "wire",
+      "advance fee", "upfront fee", "processing charge", "wire transfer", "bank transfer",
+      "transfer funds", "pay now", "pay the fee", "payment required", "pay to secure",
+      "deposit to reserve", "release fee", "claim fee", "upi id",
     ],
     urgency: [
       "urgent", "urgently", "immediately", "act now", "last chance", "asap", "right away",
       "within 24 hours", "within 12 hours", "within 48 hours", "expires today", "final warning", "hurry",
+      "action required immediately", "before midnight", "final notice", "final reminder",
+      "deadline is today", "failure to respond", "will be disabled", "will be deactivated",
+      "will be locked", "access expires", "temporary suspension", "respond within",
+      "avoid account suspension", "avoid mailbox suspension",
     ],
     promise: [
       "guaranteed", "100% placement", "100% guaranteed", "no interview", "no experience needed",
       "earn from home", "lottery", "you have won", "selected without",
+      "guaranteed job offer", "guaranteed internship", "guaranteed scholarship",
+      "guaranteed admission", "selection without interview", "no interview required",
+      "instant job offer", "claim your prize", "claim your reward", "earn money fast",
+      "double your money", "zero experience required",
     ],
     credentials: [
-      "password", "otp", "one time password", "verify your account", "confirm your credentials",
-      "log in", "login", "sign in", "account suspended", "account will be suspended",
-      "account will be blocked", "update your details", "cvv", "pin number",
+      "confirm your credentials", "enter your password", "enter password",
+      "provide your password", "share your password", "send your password", "re-enter your password",
+      "enter your otp", "provide your otp", "share your otp", "send your otp",
+      "enter your one time password", "provide your one time password",
+      "enter the verification code", "provide the verification code",
+      "enter your security code", "provide your security code", "submit your credentials", "sign in to verify",
+      "log in to verify", "login to verify", "sign in to restore access",
+      "log in to restore access", "enter cvv", "enter your cvv", "provide cvv",
+      "provide your cvv", "enter your pin", "provide your pin", "share your pin",
+      "scan the qr code and sign in", "scan qr code and sign in",
+      "sign in now to avoid account suspension",
     ],
     officialClaims: [
       "placement cell", "examination cell", "exam cell", "registrar", "university", "dean",
       "head of department", "hod", "admin office", "college administration", "principal",
     ],
+    criticalPriority: [
+      "internal marks", "internal assessment marks", "marks for internal assessment",
+      "internal assessment result", "internal marks release", "internal marks published",
+      "internal marks correction", "grade appeal deadline", "answer script revaluation deadline",
+    ],
     highPriority: [
       "exam*", "hall ticket", "admit card", "end-semester", "mid-semester", "timetable", "datesheet",
       "last date", "deadline", "registration closes", "placement drive", "interview", "shortlisted",
       "result*", "fee due", "mandatory", "attendance shortage", "detained", "viva",
+      "assignment deadline", "submission deadline", "course registration deadline",
+      "scholarship deadline", "tuition due", "fee deadline", "interview schedule",
+      "application closes", "registration deadline", "attendance warning", "exam tomorrow",
+      "exam today", "project submission", "thesis submission", "payment deadline",
+      "offer acceptance deadline", "hostel allotment deadline", "course add/drop deadline",
     ],
-    urgentPriority: ["urgent*", "immediately", "asap", "action required", "reminder", "last chance", "important", "within"],
+    urgentPriority: [
+      "urgent*", "immediately", "asap", "action required", "reminder", "last chance",
+      "important", "within", "respond by", "due today", "due tomorrow", "final reminder",
+      "deadline approaching", "submission closes", "registration closes soon",
+    ],
     lowPriority: [
       "newsletter", "unsubscribe", "weekly digest", "digest", "promotion*", "discount",
-      "no action required", "fyi", "for your information",
+      "no action required", "fyi", "for your information", "monthly roundup",
+      "event recap", "product update", "marketing update", "no reply needed",
+      "for information only", "promotional offer",
     ],
     topics: {
       Academics: [
         "exam*", "timetable", "hall ticket", "assignment*", "syllabus", "lecture*", "class*", "semester",
         "faculty", "course*", "grade*", "marks", "result*", "lab", "quiz*", "attendance", "professor",
         "internal assessment", "viva", "datesheet", "academic*",
+        "course materials", "lecture notes", "lab report", "exam results", "exam hall",
+        "course registration", "academic calendar", "assignment submission", "coursework",
+        "office hours", "class schedule", "midterm*", "final exam", "thesis submission",
       ],
       "Internship/Placement": [
         "internship*", "placement*", "recruit*", "drive", "job*", "offer letter", "stipend", "interview*",
         "resume", "hiring", "shortlisted", "career*", "ctc", "offer",
+        "campus recruitment", "recruitment drive", "job fair", "career fair",
+        "pre-placement talk", "job offer", "internship offer", "career services",
+        "resume submission", "job opening", "campus hiring",
       ],
-      Hostel: ["hostel*", "warden", "mess", "room*", "laundry", "curfew", "roommate*", "accommodation", "inmate*"],
+      Hostel: [
+        "hostel*", "warden", "mess", "room*", "laundry", "curfew", "roommate*",
+        "accommodation", "inmate*", "hostel allotment", "room allotment",
+        "room allocation", "hostel fee", "mess menu", "mess bill", "curfew timing",
+        "hostel leave", "residence hall", "dormitory", "hostel inspection",
+      ],
       "Clubs/Events": [
         "club*", "event*", "fest", "festival", "workshop*", "hackathon*", "competition*", "seminar*",
         "cultural", "sports", "volunteer*", "society", "concert", "webinar*", "meetup",
+        "student club", "student society", "cultural fest", "tech fest",
+        "event registration", "event venue", "guest lecture", "sports meet",
+        "orientation program", "campus event", "fest registration", "audition*",
       ],
       Administrative: [
         "fee", "fees", "scholarship*", "certificate*", "id card", "bonafide", "library", "transport",
         "office", "registrar", "admission*", "document*", "form", "enrolment", "enrollment", "refund*", "transcript",
+        "tuition fee", "fee receipt", "financial aid", "student id card",
+        "identity card", "no objection certificate", "official transcript",
+        "document verification", "admission form", "student records", "bus pass",
+        "transport pass", "library fine", "fee refund", "scholarship application",
       ],
     },
   };
@@ -115,6 +168,39 @@
     const credentials = findTerms(text, RULES.credentials);
     if (credentials.length) evidence.push({ rule: "Asks for login / account details", detail: credentials.slice(0, 3).join(", "), weight: 3 });
 
+    const personalTransfer = text.match(
+      /\b(?:send|forward|share|email)\b.{0,100}\b(?:personal (?:email|address)|private email)\b|\b(?:personal (?:email|address)|private email)\b.{0,100}\b(?:send|forward|share|email)\b/i,
+    );
+    const sensitiveRecords = /\b(?:payroll|salary spreadsheet|staff salary|employee salary|student contact list|contact list|home addresses|phone numbers)\b/i.test(text);
+    if (personalTransfer && sensitiveRecords) {
+      evidence.push({ rule: "Sensitive records sent to a personal address", detail: personalTransfer[0], weight: 3 });
+    }
+
+    const accountChange = text.match(
+      /\b(?:change|update|redirect|transfer|send)\b.{0,100}\b(?:salary account|bank details|bank account|vendor account|new account|revised account|updated account)\b|\b(?:salary account|bank details|bank account|vendor account|new account|revised account|updated account)\b.{0,100}\b(?:change|update|redirect|transfer|send|payment|invoice)\b/i,
+    );
+    if (accountChange) {
+      evidence.push({ rule: "Request to change payment or bank details", detail: accountChange[0], weight: 3 });
+    }
+
+    if (/\bgift cards?\b/i.test(text) &&
+      /\b(?:redemption )?codes?\b.{0,60}\b(?:privately|confidentially|send|email)\b|\b(?:privately|confidentially)\b.{0,60}\b(?:redemption )?codes?\b/i.test(text)) {
+      evidence.push({ rule: "Requests gift-card redemption codes privately", detail: "gift card code request", weight: 3 });
+    }
+
+    const riskyAttachment = text.match(/\b[\w.-]+\.(?:xlsm|docm|iso|lnk|zip)\b/i);
+    if (riskyAttachment) {
+      const extension = riskyAttachment[0].slice(riskyAttachment[0].lastIndexOf(".")).toLowerCase();
+      const activatesContent = /\b(?:enable macros?|enable content|run the included viewer)\b/i.test(text);
+      if (extension !== ".zip" || /\b(?:password[- ]protected|included viewer|run the included)\b/i.test(text)) {
+        evidence.push({
+          rule: "Potentially risky attachment type",
+          detail: riskyAttachment[0],
+          weight: extension === ".lnk" || activatesContent ? 3 : 2,
+        });
+      }
+    }
+
     const linkRules = new Map();
     for (const link of email.links) {
       let host;
@@ -149,12 +235,14 @@
   function scorePriority(email, threat) {
     const text = `${email.subject}\n${email.body}`;
     const evidence = [];
+    const critical = findTerms(text, RULES.criticalPriority);
     const important = findTerms(text, RULES.highPriority);
     const urgent = findTerms(text, RULES.urgentPriority);
-    if (important.length) evidence.push({ rule: `Important keyword: ${important[0]}`, weight: 2 });
+    if (critical.length) evidence.push({ rule: `Critical academic keyword: ${critical[0]}`, weight: 3 });
+    else if (important.length) evidence.push({ rule: `Important keyword: ${important[0]}`, weight: 2 });
     if (urgent.length) evidence.push({ rule: `Urgency keyword: ${urgent[0]}`, weight: 1 });
     if (/\b(today|tomorrow|within\s+(?:12|24|48)\s+hours)\b/i.test(text)) {
-      evidence.push({ rule: "Deadline appears very near", weight: important.length || urgent.length ? 3 : 1 });
+      evidence.push({ rule: "Deadline appears very near", weight: critical.length || important.length || urgent.length ? 3 : 1 });
     }
     if (threat.label === "Suspicious") evidence.push({ rule: "Flagged as suspicious - review promptly", weight: 3 });
     if (findTerms(text, RULES.lowPriority).length) evidence.push({ rule: "Low-importance wording", weight: -2 });
@@ -195,6 +283,81 @@
     return Boolean(element && element.getClientRects().length);
   }
 
+  function senderFromNode(node) {
+    const values = [
+      node.getAttribute("email"),
+      node.getAttribute("href")?.replace(/^mailto:/i, ""),
+      node.getAttribute("title"),
+      node.getAttribute("aria-label"),
+      node.innerText?.trim(),
+    ].filter(Boolean);
+    for (const value of values) {
+      const address = value.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+      if (address) return address[0];
+    }
+
+    const ariaLabel = node.getAttribute("aria-label") ?? "";
+    const testId = node.getAttribute("data-testid") ?? "";
+    if (!/\b(?:from|sender)\b/i.test(`${ariaLabel} ${testId}`)) return "";
+    return (ariaLabel || node.innerText || "")
+      .replace(/^\s*(?:from|sender)\s*:?\s*/i, "")
+      .split(/\r?\n/)[0]
+      .trim();
+  }
+
+  function displayNameBeforeBody(main, subjectNode, bodyNode) {
+    if (!subjectNode || !bodyNode) return "";
+    const nodes = [...main.querySelectorAll("[title], [aria-label], [role='button']")].filter(visible);
+    for (const node of nodes) {
+      if (node === subjectNode || subjectNode.contains(node) || node.contains(bodyNode)) continue;
+      if (!(subjectNode.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) ||
+        !(node.compareDocumentPosition(bodyNode) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+
+      const text = node.innerText?.trim() ?? "";
+      const label = (node.getAttribute("title") || node.getAttribute("aria-label") || text).trim();
+      if (!text || text.length > 80 || label.length > 80 || /@/.test(label)) continue;
+      if (/^(?:to|cc|bcc|reply|forward|archive|delete|print|more)\b/i.test(label)) continue;
+      if (label !== text && !text.includes(label)) continue;
+      return label.replace(/^\s*(?:from|sender)\s*:?\s*/i, "").trim();
+    }
+    return "";
+  }
+
+  function findOutlookSender(main, bodyNode, subjectNode) {
+    const selector = [
+      "[email]", "a[href^='mailto:']", "[title*='@']", "[aria-label*='@']",
+      "[aria-label*='from' i]", "[aria-label*='sender' i]", "[title*='from' i]",
+      "[title*='sender' i]",
+      "[data-testid*='from' i]", "[data-testid*='sender' i]",
+    ].join(", ");
+    const senderMarker = /\b(?:from|sender)\b/i;
+    let scope = bodyNode?.parentElement;
+
+    for (let depth = 0; scope && depth < 12 && main.contains(scope); depth++, scope = scope.parentElement) {
+      const nodes = [
+        ...(scope.matches(selector) ? [scope] : []),
+        ...scope.querySelectorAll(selector),
+      ].filter(visible);
+      const markedNodes = nodes.filter((node) =>
+        senderMarker.test(
+          `${node.getAttribute("aria-label") ?? ""} ${node.getAttribute("data-testid") ?? ""} ${node.getAttribute("title") ?? ""}`,
+        ),
+      );
+      for (const node of markedNodes) {
+        const sender = senderFromNode(node);
+        if (sender) return sender;
+      }
+
+      if (scope === main) break;
+      for (const node of nodes) {
+        const sender = senderFromNode(node);
+        if (sender) return sender;
+      }
+    }
+
+    return displayNameBeforeBody(main, subjectNode, bodyNode);
+  }
+
   function readEmail() {
     const isGmail = location.hostname === "mail.google.com";
     let bodyNode;
@@ -219,16 +382,9 @@
       ].filter((node) => visible(node) && node.innerText?.trim().length > 30 && node.innerText.trim().length < 50000);
       bodyNode = candidates.sort((a, b) => (b.innerText?.length ?? 0) - (a.innerText?.length ?? 0))[0];
       const headings = [...main.querySelectorAll('[role="heading"], h1, h2')].filter(visible);
-      subject = headings.at(-1)?.innerText?.trim() ?? "";
-      let senderScope = bodyNode;
-      for (let depth = 0; depth < 5 && senderScope && !senderScope.querySelector("[email], a[href^='mailto:'], [title*='@']"); depth++) {
-        senderScope = senderScope.parentElement;
-      }
-      const senderNode = senderScope?.querySelector("[email], a[href^='mailto:'], [title*='@']");
-      sender = senderNode?.getAttribute("email") ??
-        senderNode?.getAttribute("title") ??
-        senderNode?.getAttribute("href")?.replace(/^mailto:/i, "") ??
-        "";
+      const subjectNode = headings.at(-1);
+      subject = subjectNode?.innerText?.trim() ?? "";
+      sender = findOutlookSender(main, bodyNode, subjectNode);
     }
 
     if (!bodyNode || !bodyNode.innerText?.trim()) return null;

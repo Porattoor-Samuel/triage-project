@@ -184,12 +184,19 @@ applications or Outlook desktop.
 ## How scoring works
 
 Each rule adds or subtracts points and records the evidence, so every label can be traced.
+Topic and priority vocabularies include student-specific phrases such as course
+materials, campus recruitment, hostel allotment, and fee deadlines. Credential
+warnings look for explicit requests to provide passwords, OTPs, or verification
+codes rather than treating every mention of “password” or “login” as a request.
+These remain heuristic rules and should be checked against representative,
+independently labeled emails.
 
 * **Threat:** score ≥ 5 → *Suspicious*, ≥ 2 → *Needs caution*, otherwise *No warning signs found*.
   Examples: payment request +3, urgent wording +2, login/OTP request +3, raw-IP link +3, URL shortener +2,
   look-alike domain +3, official-sounding mail from a free address +2, sensitive records sent to a personal address +3,
   risky attachment type +2/+3, multiple authentication failures +3, trusted domain −2.
-* **Priority:** score ≥ 3 → *High*, ≤ −1 → *Low*. Important keywords +2, a date within 2 days +3,
+* **Priority:** score ≥ 3 → *High*, ≤ −1 → *Low*. Critical academic terms such as
+  “internal marks” score +3; other important keywords +2, a date within 2 days +3,
   suspicious threat +3, newsletter-type wording −2.
 * **Topic:** keyword hits (subject hits count double); at least 2 points needed, else *Other*.
 

@@ -9,7 +9,7 @@ import tempfile
 from datetime import datetime
 from email import policy
 from email.parser import BytesParser
-from email.utils import parsedate_to_datetime
+from email.utils import parseaddr, parsedate_to_datetime
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Union
@@ -37,6 +37,10 @@ ALIASES = {
     "received time": "date",
     "date received": "date",
     "message id": "id",
+    "attachment filename": "attachment_name",
+    "authentication headers": "authentication_headers",
+    "authentication-results": "authentication_headers",
+    "reply-to": "reply_to",
 }
 
 
@@ -98,6 +102,13 @@ def load_eml(data: bytes, name: str = "email.eml") -> Email:
         body=body.strip(),
         date=when,
         links=extract_links(body, html_links),
+        attachment_names=[
+            filename
+            for part in msg.iter_attachments()
+            if (filename := part.get_filename())
+        ],
+        authentication_results="; ".join(str(value) for value in msg.get_all("Authentication-Results", [])),
+        reply_to=parseaddr(str(msg.get("Reply-To") or ""))[1],
     )
 
 
@@ -136,6 +147,9 @@ def load_csv(data: Union[bytes, str], prefix: str = "row") -> list[Email]:
                 date=parse_datetime(row.get("date", "")),
                 links=extract_links(row.get("body", "")),
                 expected=expected,
+                attachment_names=[row["attachment_name"]] if row.get("attachment_name") else [],
+                authentication_results=row.get("authentication_headers", ""),
+                reply_to=row.get("reply_to", ""),
             )
         )
     return emails

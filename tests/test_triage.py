@@ -34,6 +34,19 @@ def test_exam_tomorrow_is_high_academics_no_warning():
     assert (r.threat, r.priority, r.topic) == ("No warning signs found", "High", "Academics")
 
 
+def test_internal_marks_notice_is_high_priority_academics():
+    result = analyze_email(mk("Internal marks released", "Check the student portal for your marks."))
+
+    assert (result.priority, result.topic) == ("High", "Academics")
+    assert any(e.rule == "Critical academic keyword: 'Internal marks'" for e in result.priority_evidence)
+
+
+def test_routine_academic_notice_does_not_become_high_priority():
+    result = analyze_email(mk("Lecture notes uploaded", "The notes are available in the course portal."))
+
+    assert (result.priority, result.topic) == ("Normal", "Academics")
+
+
 def test_hostel_next_week_is_normal():
     r = analyze_email(mk("Hostel notice", "Room inspection next week in the hostel."))
     assert (r.priority, r.topic) == ("Normal", "Hostel")
@@ -41,6 +54,41 @@ def test_hostel_next_week_is_normal():
 
 def test_newsletter_is_low():
     assert analyze_email(mk("Weekly newsletter", "Your weekly digest. Unsubscribe any time.")).priority == "Low"
+
+
+def test_specific_student_topic_phrases_classify_correctly():
+    cases = [
+        ("Course materials released", "Academics"),
+        ("Campus recruitment opens", "Internship/Placement"),
+        ("Residence hall allotment", "Hostel"),
+        ("Orientation program schedule", "Clubs/Events"),
+        ("Financial aid application", "Administrative"),
+    ]
+
+    for subject, expected_topic in cases:
+        assert analyze_email(mk(subject, "Please review the details in the student portal.")).topic == expected_topic
+
+
+def test_generic_password_mentions_do_not_trigger_credential_warning():
+    result = analyze_email(mk(
+        "Digital safety reminder",
+        "Use a password manager and log in to the portal when you need it.",
+        sender="security@example.invalid",
+    ))
+
+    assert not any(e.rule == "Asks for login / account details" for e in result.threat_evidence)
+    assert not result.flagged
+
+
+def test_explicit_password_request_with_account_threat_is_flagged():
+    result = analyze_email(mk(
+        "Mailbox verification required",
+        "Sign in and enter your password to restore access; your account will be disabled today.",
+        sender="security@example.invalid",
+    ))
+
+    assert result.threat == "Suspicious"
+    assert any(e.rule == "Asks for login / account details" for e in result.threat_evidence)
 
 
 def test_lookalike_sender_domain_flagged():

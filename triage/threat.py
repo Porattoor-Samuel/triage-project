@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from email.utils import parseaddr
+from pathlib import Path
 from urllib.parse import urlparse
 
 from . import config
@@ -60,6 +61,76 @@ def analyze_threat(email: Email, trusted_domains: list[str] | None = None) -> tu
     if creds:
         ev.append(Evidence("Asks for login / account details", f"found {', '.join(repr(c) for c in creds[:3])}", 3))
 
+    # 3a. Sensitive-data and account-change requests ---------------------------
+    personal_transfer = re.search(
+        r"\b(?:send|forward|share|email)\b.{0,100}\b(?:personal (?:email|address)|private email)\b"
+        r"|\b(?:personal (?:email|address)|private email)\b.{0,100}\b(?:send|forward|share|email)\b",
+        text,
+        re.I,
+    )
+    sensitive_records = re.search(
+        r"\b(?:payroll|salary spreadsheet|staff salary|employee salary|student contact list|"
+        r"contact list|home addresses|phone numbers)\b",
+        text,
+        re.I,
+    )
+    if personal_transfer and sensitive_records:
+        ev.append(Evidence("Sensitive records sent to a personal address", personal_transfer.group(0), 3))
+
+    account_change = re.search(
+        r"\b(?:change|update|redirect|transfer|send)\b.{0,100}\b(?:salary account|bank details|"
+        r"bank account|vendor account|new account|revised account|updated account)\b"
+        r"|\b(?:salary account|bank details|bank account|vendor account|new account|revised account|"
+        r"updated account)\b.{0,100}\b(?:change|update|redirect|transfer|send|payment|invoice)\b",
+        text,
+        re.I,
+    )
+    if account_change:
+        ev.append(Evidence("Request to change payment or bank details", account_change.group(0), 3))
+
+    if re.search(r"\bgift cards?\b", text, re.I) and re.search(
+        r"\b(?:redemption )?codes?\b.{0,60}\b(?:privately|confidentially|send|email)\b"
+        r"|\b(?:privately|confidentially)\b.{0,60}\b(?:redemption )?codes?\b",
+        text,
+        re.I,
+    ):
+        ev.append(Evidence("Requests gift-card redemption codes privately", "gift card code request", 3))
+
+    # 3b. Attachment and authentication metadata ------------------------------
+    attachment_names = list(email.attachment_names)
+    for extension in config.SUSPICIOUS_ATTACHMENT_EXTENSIONS:
+        attachment_names.extend(re.findall(rf"\b[\w.-]+{re.escape(extension)}\b", text, re.I))
+    for filename in attachment_names:
+        extension = Path(filename).suffix.lower()
+        if extension not in config.SUSPICIOUS_ATTACHMENT_EXTENSIONS:
+            continue
+        if extension == ".zip" and not re.search(
+            r"\b(?:password[- ]protected|included viewer|run the included)\b", text, re.I
+        ):
+            continue
+        activation = re.search(r"\b(?:enable macros?|enable content|run the included viewer)\b", text, re.I)
+        weight = 3 if extension == ".lnk" or activation else 2
+        ev.append(Evidence("Potentially risky attachment type", filename, weight))
+        break
+
+    auth_failures = re.findall(
+        r"\b(?:spf|dkim|dmarc)\s*=\s*fail\b", email.authentication_results, re.I
+    )
+    if auth_failures:
+        weight = 3 if len(auth_failures) >= 2 else 1
+        ev.append(Evidence("Email authentication checks failed", ", ".join(auth_failures), weight))
+
+    sender_domain_value = sender_domain(email.sender)
+    reply_to_domain = sender_domain(email.reply_to)
+    trusted_reply_mismatch = (
+        sender_domain_value
+        and reply_to_domain
+        and _is_trusted(sender_domain_value, trusted)
+        and not _is_trusted(reply_to_domain, trusted)
+    )
+    if trusted_reply_mismatch:
+        ev.append(Evidence("Reply-To domain differs from sender domain", email.reply_to, 2))
+
     # 4. Links ---------------------------------------------------------------------
     by_rule: dict[tuple[str, int], list[str]] = {}
     for url in email.links:
@@ -95,7 +166,7 @@ def analyze_threat(email: Email, trusted_domains: list[str] | None = None) -> tu
             claims = find_terms(text, config.OFFICIAL_CLAIMS)
             if claims:
                 ev.append(Evidence("Official-sounding message from a free mail address", f"{domain} claims {claims[0]!r}", 2))
-        elif _is_trusted(domain, trusted):
+        elif _is_trusted(domain, trusted) and not (auth_failures or trusted_reply_mismatch):
             ev.append(Evidence("Sender domain matches the trusted list (not proof of identity)", domain, -2))
 
     score = max(0, sum(e.weight for e in ev))

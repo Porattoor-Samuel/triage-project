@@ -14,6 +14,9 @@ class Email:
     date: Optional[datetime] = None
     links: list[str] = field(default_factory=list)
     expected: dict[str, str] = field(default_factory=dict)  # optional ground-truth labels
+    attachment_names: list[str] = field(default_factory=list)
+    authentication_results: str = ""
+    reply_to: str = ""
 
 
 @dataclass

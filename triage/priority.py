@@ -14,8 +14,11 @@ def analyze_priority(email: Email, today: date | None = None, threat: str = "") 
     text = f"{email.subject}\n{email.body}"
     ev: list[Evidence] = []
 
+    critical = find_terms(text, config.CRITICAL_PRIORITY_WORDS)
     high = find_terms(text, config.HIGH_PRIORITY_WORDS)
-    if high:
+    if critical:
+        ev.append(Evidence(f"Critical academic keyword: {critical[0]!r}", ", ".join(critical[:4]), 3))
+    elif high:
         ev.append(Evidence(f"Important keyword: {high[0]!r}", ", ".join(high[:4]), 2))
     urgent = find_terms(text, config.URGENCY_PRIORITY_WORDS)
     if urgent:
@@ -24,7 +27,7 @@ def analyze_priority(email: Email, today: date | None = None, threat: str = "") 
     nearest = days_until_nearest(text, ref)
     if nearest is not None:
         days, snippet = nearest
-        strong = bool(high or urgent)
+        strong = bool(critical or high or urgent)
         if days <= 2:
             ev.append(Evidence(f"Date is very near ({snippet!r}, {days} day(s))", snippet, 3 if strong else 1))
         elif days <= 7:
