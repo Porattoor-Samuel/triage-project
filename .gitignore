@@ -16,7 +16,6 @@ htmlcov/
 .env
 .env.*
 !.env.example
-.streamlit/secrets.toml
 
 # Local OS files
 .DS_Store

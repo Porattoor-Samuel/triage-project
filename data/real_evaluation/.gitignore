@@ -1,0 +1,6 @@
+# Keep real messages and their annotations local; never commit them.
+*.eml
+*.mbox
+reviewer_labels.csv
+extension_results.csv
+public_corpus_scoring.csv

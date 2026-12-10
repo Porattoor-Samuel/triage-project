@@ -13,10 +13,8 @@ Email threat, priority, and topic labels use predefined rules. A separate local 
 model evaluates URL structure in links found in each email; it does not replace the email threat label.
 TRIAGE does not connect to live email accounts.
 
-The Streamlit dashboard uses navy `#14213D`, slate `#475569`, light surface
-`#F4F6FA`, and blue accent `#2563EB`, with light and dark appearances. The
-extension popup and in-mail overlay use a dark charcoal surface with a blue
-accent and red, amber, and green status colors.
+The browser extension is TRIAGE's user-facing interface. Python scripts provide
+local scoring evaluation and offline corpus benchmarks.
 
 > "No warning signs found" does **not** mean the sender is verified or the email is safe.
 
@@ -24,16 +22,74 @@ accent and red, amber, and green status colors.
 
 ```bash
 pip install -r requirements.txt
-streamlit run app.py          # dashboard
 python evaluate.py            # accuracy on labelled test emails
 pytest                        # unit tests
 ```
 
+## Real-email extension pilot
+
+The real-email evaluation area contains blank templates and local-only result
+files. Keep real messages and completed label/result CSVs local;
+`data/real_evaluation/.gitignore`
+excludes those files from Git. Do not put message bodies, addresses, names,
+verification codes, or live links in a public dataset.
+
+1. Select a fresh set of emails with permission. The 14 emails previously
+   discussed are not an independent holdout because they have already been
+   reviewed and informed rule changes; use them only for development checks.
+2. Give each message a non-identifying sample ID. Two reviewers independently
+   fill `data/real_evaluation/reviewer_labels_template.csv` **before seeing
+   TRIAGE's result**. Use `threat` for a confirmed malicious attempt, `benign`
+   for a message reasonably established as legitimate, and `uncertain` when
+   the evidence is insufficient. Resolve disagreements in `adjudicated_label`.
+3. Run the current browser extension against each same message and record its
+   outcome in `data/real_evaluation/extension_results_template.csv`:
+   `analyzed`, `extraction_failed`, or `wrong_message`; for analyzed messages,
+   record the extension's exact threat label. Keep these records separate
+   from the blind human review until labels are locked.
+4. Save completed copies locally as `reviewer_labels.csv` and
+   `extension_results.csv`, then run:
+
+   ```bash
+   python evaluate_real_extension.py data/real_evaluation/reviewer_labels.csv data/real_evaluation/extension_results.csv
+   ```
+
+The evaluator reports reviewer agreement, extraction coverage, end-to-end
+confusion counts, precision, recall, and false-positive rate. Extraction
+failures and wrong-message reads count as not flagged in the end-to-end
+metrics; uncertain adjudications are excluded. This first set is a pilot, not
+a general accuracy claim. Keep the same holdout examples unchanged while
+tuning; use a different future set for the final estimate.
+
+## Offline browser-extension corpus benchmark
+
+`evaluate_extension_corpus.py` runs the browser extension's own JavaScript
+scoring implementation over local MBOX files or tar archives of EML messages.
+It does not upload or extract archives to disk, open links, or print email
+content. Node.js is required. The optional CSV contains generated IDs,
+source class, predicted labels, scores, and matched rule names only.
+
+Example on Windows:
+
+```powershell
+python evaluate_extension_corpus.py `
+  --threat "C:\data\phishing.mbox" `
+  --benign "C:\data\hard_ham.tar.bz2" `
+  --results-csv "data\real_evaluation\extension_results.csv"
+```
+
+Repeat `--threat` and `--benign` for additional corpora. The report shows
+combined and per-corpus precision, recall, false-positive rate, and accuracy.
+It treats each corpus's supplied class as ground truth; errors in those labels
+and dataset bias are not measured. This tests the extension scoring logic on
+parsed message content, **not** Gmail/Outlook DOM extraction, sender detection,
+or behavior in a live browser. Do not describe this as a real-world estimate.
+
 ## Project layout
 
 ```
-app.py                  Streamlit dashboard (search, filters, per-email explanation)
 evaluate.py             Evaluation: accuracy, missed risky emails, false flags
+evaluate_extension_corpus.py  Offline scoring benchmark for MBOX and tar email corpora
 triage/
   config.py             ALL keyword lists, thresholds and trusted domains  <- tune here
   parser.py             EMAIL READER: .eml and .csv -> Email (sender, subject, body, links, date)
@@ -58,8 +114,7 @@ data/eml/               Seven sample .eml files for scam, routine, and timetable
 tests/                  pytest suite
 ```
 
-The dashboard sidebar lets you switch between the built-in test sets. The
-advanced threat set covers business-email compromise, attachment warning
+The advanced threat set covers business-email compromise, attachment warning
 indicators, sender/header spoofing, QR-code credential theft, and malicious
 links. It uses reserved example domains and inert attachment names, not real
 malware or live phishing destinations. The parser reads attachment names,
@@ -68,8 +123,7 @@ does not inspect attachment contents or independently validate email
 authentication. Evaluate that set with
 `python evaluate.py data/advanced_threat_scenarios.csv`.
 
-For per-type threat accuracy, select **Threat-type accuracy tests (70)** or
-**Expanded threat-type tests (300)** in the dashboard, or run
+For per-type threat accuracy, run
 `python evaluate.py data/threat_type_accuracy.csv` and
 `python evaluate.py data/threat_type_accuracy_300.csv`, respectively. The
 expanded set has ten categories with 30 cases each (15 expected threats and 15
@@ -83,47 +137,23 @@ template-varied demonstration cases, not an independently collected dataset or
 a real-world accuracy estimate; a 100% score means only that all cases in this
 set were classified correctly.
 
-To check detection on threats only, select **Threat-only recall tests (150)**
-or run `python evaluate.py data/threat_only_recall_150.csv`. This set contains
-the 150 threat-labeled cases from the expanded 300-case synthetic set, across
-the same ten categories. Because it has no benign cases, its score is **recall
+To check detection on threats only, run
+`python evaluate.py data/threat_only_recall_150.csv`. This set contains the
+150 threat-labeled cases from the expanded 300-case synthetic set, across the
+same ten categories. Because it has no benign cases, its score is **recall
 (sensitivity)**, not overall accuracy; it cannot measure false positives.
 This is still synthetic and is not a real-world estimate. A real-world
 assessment requires independently verified, representative threat emails and
 benign controls that were not used to tune the rules.
 
-Uploaded
-`.eml`, `.csv`, and `.mbox` files are analyzed alongside the selected set;
-choose **Uploaded files only** to omit built-in examples. Emails containing links
-also receive a separate URL model signal in the mail table and selected-email
-details. The first run trains the model from the included 88,647-row feature
-dataset; the trained model is cached for the running app.
-
 The URL dataset contains URL/domain feature measurements and a `phishing` label,
 not email messages or raw URLs. TRIAGE trains on structural features it can
 derive from links locally (such as URL length, punctuation, and domain shape).
 It excludes network-dependent fields such as domain age, DNS/ASN, response time,
-and search-engine indexing. Its displayed holdout metrics come from a random,
-stratified split of that same dataset and are not a guarantee of real-world
-accuracy. URL findings remain a separate signal; a low URL score does not verify
-the sender or destination.
-
-The Mailbox report uses uploaded messages only, so built-in synthetic examples
-do not affect its counts or sender rankings.
-
-For mailbox reports, upload a Gmail Takeout `.mbox` file or a mailbox `.csv`
-export containing sender, subject, body, and a received date. The report shows
-counts for today, the Monday-based current week, current month, and current
-year; ranks sender email addresses by message count; and lists each message's
-threat level, score, evidence, priority, topic, body, and links. Period counts
-use the reference date in the sidebar. Messages without a recognized received
-date are included in message and sender totals but not in date-period counts.
-TRIAGE does not connect to or scan a live mailbox, and only the messages present
-in the uploaded export are included.
-
-To try the sample `.eml` messages, choose **Uploaded files only** in the
-dashboard and upload one or more files from `data/eml/`. The two timetable
-examples should be uploaded together to see the date-conflict alert.
+and search-engine indexing. URL signals remain separate from the extension's
+email threat score, and a low URL score does not verify the sender or destination.
+The Python parsers support `.eml`, `.csv`, and `.mbox` data for local tools and
+tests; TRIAGE does not connect to or scan a live mailbox.
 
 ## Chrome and Edge extension
 
@@ -132,15 +162,14 @@ and Outlook on the web (`outlook.live.com`, `outlook.office.com`,
 `outlook.office365.com`, and `outlook.cloud.microsoft`). It automatically
 checks for an open message and opens the TRIAGE overlay when a message is
 detected, then saves recent results in the browser's extension storage. Message
-content is analyzed in the browser and is not sent to the Streamlit app or a
-remote service. The extension shares the text-based business-email and risky
-attachment-name checks, but it does not inspect attachment contents or read
-authentication/reply-to metadata; those metadata checks are available in the
-Python dashboard when the input file contains those fields.
+content is analyzed in the browser and is not sent to a remote service. The
+extension shares the text-based business-email and risky attachment-name
+checks, but it does not inspect attachment contents or read
+authentication/reply-to metadata.
 If a message is marked **Suspicious** or **Needs caution**, its page overlay lets
 you mark it as safe or undo that mark later. This is a personal annotation:
 TRIAGE keeps the original automated score and evidence unchanged, and the
-extension dashboard records the annotation alongside the original result.
+extension's local history records the annotation alongside the original result.
 
 To load the development version:
 
@@ -151,10 +180,9 @@ To load the development version:
    installing/reloading the extension. Open a message; TRIAGE should analyze it
    and open its overlay automatically. The overlay closes when no open message
    is detected. Click the toolbar icon to view recent results stored by the
-   extension.
-5. To view mailbox reports, start the Streamlit app separately from the project
-   folder with `streamlit run app.py`, then upload a mailbox export in the app.
-   The extension popup does not link to or open the Streamlit dashboard.
+   extension, then select an entry for its detailed threat and priority
+   evidence, detected links, and optional message text. This history stays in
+   the browser and is not synchronized to a remote service.
 
 If the extension says it cannot contact TRIAGE in the current tab, refresh the
 mail tab and open an email again. Browser extensions cannot inject

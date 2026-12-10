@@ -279,6 +279,11 @@
     };
   }
 
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { analyze };
+    return;
+  }
+
   function visible(element) {
     return Boolean(element && element.getClientRects().length);
   }
