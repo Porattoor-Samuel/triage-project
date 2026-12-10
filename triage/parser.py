@@ -49,6 +49,8 @@ class _HTMLToText(HTMLParser):
         super().__init__()
         self.parts: list[str] = []
         self.links: list[str] = []
+        self.link_text_parts: list[list[str]] = []
+        self.active_link_text_parts: list[list[str]] = []
         self._skip = False
 
     def handle_starttag(self, tag, attrs):
@@ -58,16 +60,24 @@ class _HTMLToText(HTMLParser):
             for k, v in attrs:
                 if k == "href" and v and v.lower().startswith(("http", "www")):
                     self.links.append(v)
+                    text_parts: list[str] = []
+                    self.link_text_parts.append(text_parts)
+                    self.active_link_text_parts.append(text_parts)
+                    break
         if tag in ("br", "p", "div", "tr", "li"):
             self.parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag in ("script", "style"):
             self._skip = False
+        if tag == "a" and self.active_link_text_parts:
+            self.active_link_text_parts.pop()
 
     def handle_data(self, data):
         if not self._skip:
             self.parts.append(data)
+            for text_parts in self.active_link_text_parts:
+                text_parts.append(data)
 
 
 def extract_links(text: str, extra: list[str] | None = None) -> list[str]:
@@ -79,14 +89,16 @@ def extract_links(text: str, extra: list[str] | None = None) -> list[str]:
 
 def load_eml(data: bytes, name: str = "email.eml") -> Email:
     msg = BytesParser(policy=policy.default).parsebytes(data)
+    sender = str(msg["from"] or "")
     part = msg.get_body(preferencelist=("plain", "html"))
-    body, html_links = "", []
+    body, html_links, html_link_texts = "", [], []
     if part is not None:
         content = part.get_content()
         if part.get_content_subtype() == "html":
             stripper = _HTMLToText()
             stripper.feed(content)
             body, html_links = "".join(stripper.parts), stripper.links
+            html_link_texts = ["".join(parts).strip() for parts in stripper.link_text_parts]
         else:
             body = content
     when = None
@@ -95,13 +107,25 @@ def load_eml(data: bytes, name: str = "email.eml") -> Email:
             when = parsedate_to_datetime(str(msg["date"])).replace(tzinfo=None)
         except (TypeError, ValueError):
             when = None
+    visible_link_urls = {
+        url
+        for link_text in html_link_texts
+        for url in extract_links(link_text)
+    }
+    body_links = [url for url in extract_links(body) if url not in visible_link_urls]
+    links = extract_links(" ".join(body_links), html_links)
+    text_by_link = {
+        url.rstrip(".,;:!?"): text
+        for url, text in zip(html_links, html_link_texts)
+        if text
+    }
     return Email(
         id=name,
-        sender=str(msg["from"] or ""),
+        sender=sender,
         subject=str(msg["subject"] or ""),
         body=body.strip(),
         date=when,
-        links=extract_links(body, html_links),
+        links=links,
         attachment_names=[
             filename
             for part in msg.iter_attachments()
@@ -109,6 +133,8 @@ def load_eml(data: bytes, name: str = "email.eml") -> Email:
         ],
         authentication_results="; ".join(str(value) for value in msg.get_all("Authentication-Results", [])),
         reply_to=parseaddr(str(msg.get("Reply-To") or ""))[1],
+        link_texts=[text_by_link.get(link, "") for link in links],
+        sender_name=parseaddr(sender)[0],
     )
 
 
@@ -150,6 +176,7 @@ def load_csv(data: Union[bytes, str], prefix: str = "row") -> list[Email]:
                 attachment_names=[row["attachment_name"]] if row.get("attachment_name") else [],
                 authentication_results=row.get("authentication_headers", ""),
                 reply_to=row.get("reply_to", ""),
+                sender_name=row.get("sender_name", ""),
             )
         )
     return emails

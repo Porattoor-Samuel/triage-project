@@ -127,11 +127,6 @@ TOPICS = {
     ],
 }
 
-# --------------------------------------------------------------- timetable vocab
-EXAM_TERMS = ["exam*", "examination*", "test", "paper", "viva", "end-semester", "mid-semester"]
-SCHEDULE_TERMS = ["timetable", "time table", "datesheet", "date sheet", "schedule*", "rescheduled", "postponed", "preponed", "revised"]
-REVISION_TERMS = ["rescheduled", "postponed", "preponed", "revised", "shifted", "changed", "updated schedule"]
-
 # ------------------------------------------------------------------- thresholds
 THREAT_SUSPICIOUS = 5
 THREAT_CAUTION = 2

@@ -99,9 +99,11 @@ def score_with_extension(samples: list[Sample], node: str = "node") -> list[dict
             "sample_id": sample.sample_id,
             "email": {
                 "sender": sample.email.sender,
+                "senderName": sample.email.sender_name,
                 "subject": sample.email.subject,
                 "body": sample.email.body,
                 "links": sample.email.links,
+                "linkTexts": sample.email.link_texts,
             },
         }
         for sample in samples
@@ -166,6 +168,14 @@ def print_report(samples: list[Sample], results: list[dict]) -> None:
     print("Per-corpus results:")
     for corpus, counts in sorted(counts_by_corpus.items()):
         _print_metrics(f"  {corpus}", counts)
+    print("Score-threshold sweep (flag when threat score meets or exceeds threshold):")
+    for threshold in range(1, 6):
+        threshold_pairs = [
+            (sample.source_class, result["threat_score"] >= threshold)
+            for sample, result in zip(samples, results, strict=True)
+        ]
+        _print_metrics(f"  score >= {threshold}", _metrics(threshold_pairs))
+    print("Use this sweep to choose a development threshold; report final performance on a separate holdout.")
     print("Scoring uses the extension's JavaScript rules; it does not test Gmail/Outlook DOM extraction.")
     print("Source labels are treated as ground truth; source-label errors and dataset bias are not measured.")
     print("Message bodies, addresses, attachments, and links are not printed or sent over the network.")

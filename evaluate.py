@@ -99,6 +99,3 @@ for r in wrong_priority:
 print(f"Wrong topic              : {len(wrong_topic)}")
 for r in wrong_topic:
     print(f"  - {r.email.id}: expected {r.email.expected.get('topic')}, got {r.topic}")
-
-conflicts = [r for r in results if r.timetable == "Possible conflict"]
-print(f"\nTimetable conflicts spotted in: {', '.join(r.email.id for r in conflicts) or 'none'}")

@@ -96,6 +96,61 @@ def test_lookalike_sender_domain_flagged():
     assert r.flagged
 
 
+def test_trusted_sender_does_not_cancel_credential_evidence():
+    result = analyze_email(mk(
+        "Account access",
+        "Enter your password to review your account.",
+        sender="it@woxsen.edu.in",
+    ))
+
+    assert result.flagged
+    assert result.threat_score == 3
+    assert any(e.rule == "Sender domain is on the trusted list (not identity verification)" and e.weight == 0
+               for e in result.threat_evidence)
+
+
+def test_eml_parser_retains_sender_name_and_link_display_text():
+    message = EmailMessage()
+    message["From"] = "Registrar <registrar@gmail.com>"
+    message["Subject"] = "Campus portal"
+    message.set_content(
+        '<p>Review the notice at <a href="https://attacker.example/login">'
+        "https://woxsen.edu.in/login</a>.</p>",
+        subtype="html",
+    )
+
+    email = load_eml(message.as_bytes(), "misleading-link.eml")
+    result = analyze_email(email)
+
+    assert email.sender_name == "Registrar"
+    assert email.links == ["https://attacker.example/login"]
+    assert email.link_texts == ["https://woxsen.edu.in/login"]
+    assert result.threat == "Suspicious"
+    assert any(e.rule == "Visible link text disguises its destination" for e in result.threat_evidence)
+
+
+def test_qr_code_sign_in_request_adds_a_specific_warning():
+    result = analyze_email(mk(
+        "Portal access",
+        "Scan the QR code to sign in to your account.",
+        sender="support@example.invalid",
+    ))
+
+    assert result.threat == "Needs caution"
+    assert any(e.rule == "QR code directs to a sensitive action" for e in result.threat_evidence)
+
+
+def test_remote_control_software_request_adds_a_warning():
+    result = analyze_email(mk(
+        "IT support",
+        "Install AnyDesk immediately and allow remote access so we can verify your account.",
+        sender="support@example.invalid",
+    ))
+
+    assert result.threat == "Needs caution"
+    assert any(e.rule == "Requests remote-control software" for e in result.threat_evidence)
+
+
 def test_sensitive_records_to_personal_address_flagged():
     result = analyze_email(mk(
         "Confidential payroll records",
@@ -168,19 +223,6 @@ def test_standard_pdf_attachment_does_not_trigger_attachment_rule():
     assert result.threat == "No warning signs found"
 
 
-def test_timetable_conflict_detected():
-    a = mk("Exam timetable", "CS301 exam schedule - 12 Dec 2026", eid="a")
-    b = mk("Revised exam timetable", "CS301 exam schedule - 15 Dec 2026", eid="b")
-    ra, rb = analyze_all([a, b])
-    assert ra.timetable == rb.timetable == "Possible conflict"
-
-
-def test_same_dates_no_conflict():
-    a = mk("Exam timetable", "CS301 exam schedule - 12 Dec 2026", eid="a")
-    b = mk("Exam timetable copy", "CS301 exam schedule - 12 Dec 2026", eid="b")
-    assert all(r.timetable != "Possible conflict" for r in analyze_all([a, b]))
-
-
 def test_eml_html_links_extracted():
     raw = open("data/eml/phishing_login.eml", "rb").read()
     em = load_eml(raw, "phishing_login.eml")
@@ -204,7 +246,6 @@ def test_builtin_test_sets_load_labeled_cases():
         "threat_type_accuracy_300.csv",
         "threat_only_recall_150.csv",
         "student_inbox.csv",
-        "timetable_edge_cases.csv",
     ]
 
     for filename in test_sets:

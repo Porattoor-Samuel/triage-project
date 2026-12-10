@@ -7,7 +7,6 @@ from typing import Iterable
 from .models import Email, Result
 from .priority import analyze_priority
 from .threat import analyze_threat
-from .timetable import apply_timetable_checks
 from .topic import analyze_topic
 
 
@@ -25,6 +24,4 @@ def analyze_email(email: Email, today: date | None = None, trusted_domains: list
 
 def analyze_all(emails: Iterable[Email], today: date | None = None, trusted_domains: list[str] | None = None) -> list[Result]:
     today = today or date.today()
-    results = [analyze_email(e, today, trusted_domains) for e in emails]
-    apply_timetable_checks(results, today)  # needs the whole batch to compare emails
-    return results
+    return [analyze_email(e, today, trusted_domains) for e in emails]

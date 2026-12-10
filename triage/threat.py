@@ -24,6 +24,19 @@ def _host(url: str) -> str:
     parsed = urlparse(url if "://" in url else "http://" + url)
     return (parsed.hostname or "").lower()
 
+def _displayed_host(label: str) -> str:
+    text = label.strip()
+    if not text or len(text) > 240:
+        return ""
+    resembles_address = (
+        re.match(r"^(?:https?://|www\.)", text, re.I)
+        or re.match(r"^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#]|$)", text, re.I)
+    )
+    if not resembles_address:
+        return ""
+    host = _host(text if "://" in text else "https://" + text)
+    return host.removeprefix("www.")
+
 
 def _is_trusted(domain: str, trusted: list[str]) -> bool:
     return any(domain == t or domain.endswith("." + t) for t in trusted)
@@ -96,6 +109,31 @@ def analyze_threat(email: Email, trusted_domains: list[str] | None = None) -> tu
     ):
         ev.append(Evidence("Requests gift-card redemption codes privately", "gift card code request", 3))
 
+    qr_request = re.search(r"\b(?:scan|use|point your camera at)\b.{0,60}\bqr\s+codes?\b", text, re.I)
+    qr_sensitive_action = re.search(
+        r"\b(?:sign in|log ?in|verify your account|access your account|enter your password|"
+        r"submit credentials|pay now|make a payment|transfer money)\b",
+        text,
+        re.I,
+    )
+    if qr_request and qr_sensitive_action and not creds:
+        ev.append(Evidence("QR code directs to a sensitive action", qr_request.group(0), 2))
+
+    remote_tool = re.search(
+        r"\b(?:anydesk|teamviewer|quick\s*assist|chrome remote desktop|screenconnect)\b",
+        text,
+        re.I,
+    )
+    remote_tool_action = re.search(
+        r"\b(?:install|download|run|open|allow|grant)\b.{0,80}\b"
+        r"(?:anydesk|teamviewer|quick\s*assist|chrome remote desktop|screenconnect|"
+        r"remote access|remote control|screen sharing)\b",
+        text,
+        re.I,
+    )
+    if remote_tool and remote_tool_action:
+        ev.append(Evidence("Requests remote-control software", remote_tool_action.group(0), 2))
+
     # 3b. Attachment and authentication metadata ------------------------------
     attachment_names = list(email.attachment_names)
     for extension in config.SUSPICIOUS_ATTACHMENT_EXTENSIONS:
@@ -133,10 +171,11 @@ def analyze_threat(email: Email, trusted_domains: list[str] | None = None) -> tu
 
     # 4. Links ---------------------------------------------------------------------
     by_rule: dict[tuple[str, int], list[str]] = {}
-    for url in email.links:
+    for index, url in enumerate(email.links):
         host = _host(url)
         if not host:
             continue
+        host = host.removeprefix("www.")
         tld = host.rsplit(".", 1)[-1]
         if host in config.URL_SHORTENERS:
             by_rule.setdefault(("Shortened link hides the destination", 2), []).append(url)
@@ -152,6 +191,12 @@ def analyze_threat(email: Email, trusted_domains: list[str] | None = None) -> tu
             by_rule.setdefault(("Link domain has many hyphens", 1), []).append(url)
         if _is_lookalike(host, trusted):
             by_rule.setdefault(("Link imitates the official domain", 3), []).append(url)
+        link_text = email.link_texts[index] if index < len(email.link_texts) else ""
+        advertised_host = _displayed_host(link_text)
+        if advertised_host and host != advertised_host and not host.endswith("." + advertised_host):
+            by_rule.setdefault(("Visible link text disguises its destination", 3), []).append(
+                f"{link_text} -> {url}"
+            )
         if url.lower().startswith("http://") and (creds or amounts):
             by_rule.setdefault(("Unencrypted (http) link on a sensitive request", 1), []).append(url)
     for (rule, weight), urls in by_rule.items():
@@ -159,15 +204,16 @@ def analyze_threat(email: Email, trusted_domains: list[str] | None = None) -> tu
 
     # 5. Sender ---------------------------------------------------------------------
     domain = sender_domain(email.sender)
+    sender_claims = find_terms(f"{email.sender_name}\n{email.sender}", config.OFFICIAL_CLAIMS)
     if domain:
         if _is_lookalike(domain, trusted):
             ev.append(Evidence("Sender domain imitates the official domain", domain, 3))
         elif domain in config.FREE_MAIL_DOMAINS:
-            claims = find_terms(text, config.OFFICIAL_CLAIMS)
+            claims = sender_claims or find_terms(text, config.OFFICIAL_CLAIMS)
             if claims:
                 ev.append(Evidence("Official-sounding message from a free mail address", f"{domain} claims {claims[0]!r}", 2))
         elif _is_trusted(domain, trusted) and not (auth_failures or trusted_reply_mismatch):
-            ev.append(Evidence("Sender domain matches the trusted list (not proof of identity)", domain, -2))
+            ev.append(Evidence("Sender domain is on the trusted list (not identity verification)", domain, 0))
 
     score = max(0, sum(e.weight for e in ev))
     if score >= config.THREAT_SUSPICIOUS:

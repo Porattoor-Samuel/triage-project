@@ -1,6 +1,8 @@
 (() => {
   const ROOT_ID = "triage-extension-root";
   const MAX_HISTORY = 100;
+  const THREAT_CAUTION_THRESHOLD = 2;
+  const THREAT_SUSPICIOUS_THRESHOLD = 5;
   const TRUSTED_DOMAINS = ["woxsen.edu.in"];
   const FREE_MAIL_DOMAINS = new Set([
     "gmail.com", "yahoo.com", "yahoo.in", "outlook.com", "hotmail.com",
@@ -153,9 +155,30 @@
       TRUSTED_DOMAINS.some((item) => domain.includes(item.split(".")[0]));
   }
 
+  function displayedDomain(label) {
+    const text = String(label ?? "").trim();
+    if (!text || text.length > 240) return "";
+    const resemblesAddress =
+      /^(?:https?:\/\/|www\.)/i.test(text) ||
+      /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#]|$)/i.test(text);
+    if (!resemblesAddress) return "";
+    try {
+      const parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+      return parsed.hostname.toLowerCase().replace(/^www\./, "");
+    } catch {
+      return "";
+    }
+  }
+
+  function domainMatches(actual, advertised) {
+    return actual === advertised || actual.endsWith(`.${advertised}`);
+  }
+
   function scoreThreat(email) {
     const text = `${email.subject}\n${email.body}`;
     const evidence = [];
+    const links = Array.isArray(email.links) ? email.links : [];
+    const linkTexts = Array.isArray(email.linkTexts) ? email.linkTexts : [];
     const amount = /(?:₹|\brs\.?|\binr\b|\busd\b|\$)\s?\d[\d,]*/i.test(text);
     const payment = findTerms(text, RULES.payment);
     if (amount && payment.length) evidence.push({ rule: "Payment request", detail: `Amount with payment wording: ${payment[0]}`, weight: 3 });
@@ -188,6 +211,20 @@
       evidence.push({ rule: "Requests gift-card redemption codes privately", detail: "gift card code request", weight: 3 });
     }
 
+    const qrRequest = text.match(/\b(?:scan|use|point your camera at)\b.{0,60}\bqr\s+codes?\b/i);
+    const qrSensitiveAction = /\b(?:sign in|log ?in|verify your account|access your account|enter your password|submit credentials|pay now|make a payment|transfer money)\b/i.test(text);
+    if (qrRequest && qrSensitiveAction && !credentials.length) {
+      evidence.push({ rule: "QR code directs to a sensitive action", detail: qrRequest[0], weight: 2 });
+    }
+
+    const remoteTool = /\b(?:anydesk|teamviewer|quick\s*assist|chrome remote desktop|screenconnect)\b/i.test(text);
+    const remoteToolAction = text.match(
+      /\b(?:install|download|run|open|allow|grant)\b.{0,80}\b(?:anydesk|teamviewer|quick\s*assist|chrome remote desktop|screenconnect|remote access|remote control|screen sharing)\b/i,
+    );
+    if (remoteTool && remoteToolAction) {
+      evidence.push({ rule: "Requests remote-control software", detail: remoteToolAction[0], weight: 2 });
+    }
+
     const riskyAttachment = text.match(/\b[\w.-]+\.(?:xlsm|docm|iso|lnk|zip)\b/i);
     if (riskyAttachment) {
       const extension = riskyAttachment[0].slice(riskyAttachment[0].lastIndexOf(".")).toLowerCase();
@@ -202,7 +239,7 @@
     }
 
     const linkRules = new Map();
-    for (const link of email.links) {
+    for (const [index, link] of links.entries()) {
       let host;
       try { host = new URL(link).hostname.toLowerCase(); } catch { continue; }
       const tld = host.split(".").at(-1);
@@ -213,6 +250,13 @@
       if (SUSPICIOUS_TLDS.has(tld)) linkRules.set(`Link uses uncommon '.${tld}' domain`, { detail: link, weight: 2 });
       if ((host.match(/-/g) ?? []).length >= 3) linkRules.set("Link domain has many hyphens", { detail: link, weight: 1 });
       if (isLookalike(host)) linkRules.set("Link imitates the official domain", { detail: link, weight: 3 });
+      const advertised = displayedDomain(linkTexts[index]);
+      if (advertised && !domainMatches(host.replace(/^www\./, ""), advertised)) {
+        linkRules.set("Visible link text disguises its destination", {
+          detail: `${linkTexts[index]} -> ${link}`,
+          weight: 3,
+        });
+      }
       if (link.toLowerCase().startsWith("http://") && (credentials.length || amount)) {
         linkRules.set("Unencrypted (http) link on a sensitive request", { detail: link, weight: 1 });
       }
@@ -220,15 +264,21 @@
     for (const [rule, item] of linkRules) evidence.push({ rule, ...item });
 
     const domain = getDomain(email.sender);
+    const senderClaims = findTerms(
+      `${email.senderName ?? ""}\n${email.sender ?? ""}`,
+      RULES.officialClaims,
+    );
     if (isLookalike(domain)) evidence.push({ rule: "Sender domain imitates the official domain", detail: domain, weight: 3 });
-    else if (FREE_MAIL_DOMAINS.has(domain) && findTerms(text, RULES.officialClaims).length) {
-      evidence.push({ rule: "Official-sounding message from a free mail address", detail: domain, weight: 2 });
+    else if (FREE_MAIL_DOMAINS.has(domain) && (findTerms(text, RULES.officialClaims).length || senderClaims.length)) {
+      const claim = senderClaims[0] ?? findTerms(text, RULES.officialClaims)[0];
+      evidence.push({ rule: "Official-sounding message from a free mail address", detail: `${domain} claims ${claim}`, weight: 2 });
     } else if (domain && isTrusted(domain)) {
-      evidence.push({ rule: "Sender domain matches trusted list (not identity verification)", detail: domain, weight: -2 });
+      evidence.push({ rule: "Sender domain is on the trusted list (not identity verification)", detail: domain, weight: 0 });
     }
 
     const score = Math.max(0, evidence.reduce((total, item) => total + item.weight, 0));
-    const label = score >= 5 ? "Suspicious" : score >= 2 ? "Needs caution" : "No warning signs found";
+    const label = score >= THREAT_SUSPICIOUS_THRESHOLD ? "Suspicious" :
+      score >= THREAT_CAUTION_THRESHOLD ? "Needs caution" : "No warning signs found";
     return { label, score, evidence };
   }
 
@@ -368,6 +418,7 @@
     let bodyNode;
     let subject = "";
     let sender = "";
+    let senderName = "";
 
     if (isGmail) {
       const bodies = [...document.querySelectorAll(
@@ -376,8 +427,10 @@
       bodyNode = bodies.at(-1);
       subject = document.querySelector('[role="main"] h2.hP, h2.hP, [role="main"] h2')?.innerText?.trim() ?? "";
       const message = bodyNode?.closest(".adn, [role='listitem']") ?? bodyNode?.parentElement;
-      sender = message?.querySelector("[email], .gD")?.getAttribute("email") ??
-        message?.querySelector(".gD")?.getAttribute("name") ?? "";
+      const senderNode = message?.querySelector("[email], .gD");
+      sender = senderNode?.getAttribute("email") ??
+        senderNode?.getAttribute("name") ?? "";
+      senderName = senderNode?.getAttribute("name") ?? "";
     } else {
       const main = document.querySelector('[role="main"], main') ?? document.body;
       const candidates = [
@@ -390,17 +443,35 @@
       const subjectNode = headings.at(-1);
       subject = subjectNode?.innerText?.trim() ?? "";
       sender = findOutlookSender(main, bodyNode, subjectNode);
+      if (!sender.includes("@")) senderName = sender;
     }
 
     if (!bodyNode || !bodyNode.innerText?.trim()) return null;
     const body = bodyNode.innerText.trim();
-    const links = [...new Set([...bodyNode.querySelectorAll("a[href]")].map((link) => link.href).filter((url) => /^https?:/i.test(url)))];
+    const links = [];
+    const linkTexts = [];
+    const linkIndexes = new Map();
+    for (const link of bodyNode.querySelectorAll("a[href]")) {
+      const url = link.href;
+      if (!/^https?:/i.test(url)) continue;
+      const label = (link.innerText || link.getAttribute("aria-label") || "").trim();
+      if (linkIndexes.has(url)) {
+        const index = linkIndexes.get(url);
+        if (!linkTexts[index] && label) linkTexts[index] = label;
+        continue;
+      }
+      linkIndexes.set(url, links.length);
+      links.push(url);
+      linkTexts.push(label);
+    }
     return {
       sender,
+      senderName,
       subject,
       body,
       links,
-      id: `${location.hostname}:${location.pathname}${location.hash}:${subject}:${sender}:${body.slice(0, 120)}`,
+      linkTexts,
+      id: `${location.hostname}:${location.pathname}${location.hash}:${subject}:${sender}:${senderName}:${body.slice(0, 120)}`,
     };
   }
 
@@ -469,7 +540,7 @@
         <div class="muted" style="margin-top:5px">Topic: ${escapeHtml(result.topic)}</div>
       </div>
       ${result.userMarkedSafe ? `<div class="review"><strong>You marked this email as safe</strong><div class="muted">Automated result remains ${escapeHtml(result.threat)} (rule score ${result.threatScore}).</div><button class="review-button" type="button" data-action="undo-safe">Undo safe mark</button></div>` : result.threat !== "No warning signs found" ? `<div class="review"><strong>Think this is a false alarm?</strong><button class="review-button" type="button" data-action="mark-safe">Mark as safe</button></div>` : ""}
-      ${evidence.length ? `<strong>Reasons for this warning</strong><ul class="rules">${evidence.map((item) => `<li>${escapeHtml(item.rule)}</li>`).join("")}</ul>` : `<p class="muted">No warning rules matched.</p>`}
+      ${evidence.length ? `<strong>Reasons behind the score</strong><ul class="rules">${evidence.map((item) => `<li><strong>${escapeHtml(item.rule)}</strong> <span class="muted">(${item.weight > 0 ? "+" : ""}${item.weight})</span>${item.detail ? `<div class="muted">${escapeHtml(item.detail)}</div>` : ""}</li>`).join("")}</ul>` : `<p class="muted">No warning rules matched.</p>`}
       <p class="muted">Check the sender and links independently before acting.</p>`;
     content.querySelector(".review-button")?.addEventListener("click", async (event) => {
       const markedSafe = event.currentTarget.dataset.action === "mark-safe";

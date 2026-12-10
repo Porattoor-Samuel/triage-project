@@ -17,6 +17,8 @@ class Email:
     attachment_names: list[str] = field(default_factory=list)
     authentication_results: str = ""
     reply_to: str = ""
+    link_texts: list[str] = field(default_factory=list)
+    sender_name: str = ""
 
 
 @dataclass
@@ -38,8 +40,6 @@ class Result:
     priority_evidence: list[Evidence] = field(default_factory=list)
     topic: str = "Other"
     topic_evidence: list[Evidence] = field(default_factory=list)
-    timetable: str = "None"  # None | Timetable email | Revised notice | Possible conflict
-    timetable_notes: list[str] = field(default_factory=list)
 
     @property
     def flagged(self) -> bool:
@@ -55,8 +55,6 @@ class Result:
             parts.append("No warning signs found")
         if self.priority_evidence:
             parts.append(self.priority_evidence[0].rule)
-        if self.timetable != "None":
-            parts.append(self.timetable)
         return " | ".join(p for p in parts if p)
 
     def to_row(self) -> dict:
@@ -67,6 +65,5 @@ class Result:
             "Threat": self.threat,
             "Priority": self.priority,
             "Topic": self.topic,
-            "Timetable": self.timetable,
             "Why": self.reason(),
         }

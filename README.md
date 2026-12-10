@@ -8,9 +8,10 @@ A standalone prototype that examines each email from three independent angles an
 | **Priority** | How soon should it be reviewed? | High / Normal / Low |
 | **Topic** | What is it about? | Academics, Internship/Placement, Hostel, Clubs/Events, Administrative, Other |
 
-It also compares examination-timetable emails and flags **possible date conflicts** or **revised notices**.
 Email threat, priority, and topic labels use predefined rules. A separate local logistic-regression
-model evaluates URL structure in links found in each email; it does not replace the email threat label.
+URL-structure model is retained for experimentation, but it is not included in the browser extension's
+email threat score: tests on SpamAssassin ham corpora showed that URL-only signals did not transfer
+reliably to email-level decisions.
 TRIAGE does not connect to live email accounts.
 
 The browser extension is TRIAGE's user-facing interface. Python scripts provide
@@ -79,7 +80,10 @@ python evaluate_extension_corpus.py `
 ```
 
 Repeat `--threat` and `--benign` for additional corpora. The report shows
-combined and per-corpus precision, recall, false-positive rate, and accuracy.
+combined and per-corpus precision, recall, false-positive rate, and accuracy,
+plus a score-threshold sweep from 1 to 5 to guide development calibration.
+Choose thresholds on development data and reserve separate examples for final
+evaluation.
 It treats each corpus's supplied class as ground truth; errors in those labels
 and dataset bias are not measured. This tests the extension scoring logic on
 parsed message content, **not** Gmail/Outlook DOM extraction, sender detection,
@@ -99,7 +103,6 @@ triage/
   url_model.py          URL feature extraction and locally trained phishing model
   priority.py           Priority rules (keywords + how near the deadline is)
   topic.py              Topic keyword scoring
-  timetable.py          Timetable detection and cross-email conflict check
   analyzer.py           Runs everything and builds the Result
 data/sample_emails.csv  18 synthetic labelled emails
 data/security_scenarios.csv  15 synthetic security and phishing cases
@@ -108,9 +111,8 @@ data/threat_type_accuracy.csv  70 balanced synthetic cases across seven threat t
 data/threat_type_accuracy_300.csv  300 balanced synthetic cases across ten threat types
 data/threat_only_recall_150.csv  150 synthetic threat-only cases across ten threat types
 data/student_inbox.csv  15 synthetic messages across student topics
-data/timetable_edge_cases.csv  15 synthetic timetable and edge cases
 data/phishing-dataset-variation.csv  Labeled URL-feature training data for the URL model
-data/eml/               Seven sample .eml files for scam, routine, and timetable scenarios
+data/eml/               Five sample .eml files for scam and routine scenarios
 tests/                  pytest suite
 ```
 
@@ -147,11 +149,16 @@ assessment requires independently verified, representative threat emails and
 benign controls that were not used to tune the rules.
 
 The URL dataset contains URL/domain feature measurements and a `phishing` label,
-not email messages or raw URLs. TRIAGE trains on structural features it can
-derive from links locally (such as URL length, punctuation, and domain shape).
+not email messages or raw URLs. The experimental Python URL model uses structural
+features such as URL length, punctuation, and domain shape.
 It excludes network-dependent fields such as domain age, DNS/ASN, response time,
-and search-engine indexing. URL signals remain separate from the extension's
-email threat score, and a low URL score does not verify the sender or destination.
+and search-engine indexing. Its random 20% URL-row holdout scored 90.5% accuracy,
+82.9% precision, and 91.3% recall, but when applied to the separate SpamAssassin
+ham corpora it marked 67.4% of easy-ham and 95.6% of hard-ham messages as having
+URL caution-or-higher signals. Those sets are not independently verified as safe,
+but the mismatch is enough to keep the URL model out of extension decisions until
+it is calibrated on representative email-level labels. URL scores do not verify
+the sender or destination.
 The Python parsers support `.eml`, `.csv`, and `.mbox` data for local tools and
 tests; TRIAGE does not connect to or scan a live mailbox.
 
@@ -166,6 +173,10 @@ content is analyzed in the browser and is not sent to a remote service. The
 extension shares the text-based business-email and risky attachment-name
 checks, but it does not inspect attachment contents or read
 authentication/reply-to metadata.
+Its warning evidence includes sender-name and domain claims, mismatches between
+visible link text and link destinations, and requests to sign in through QR codes
+or install remote-control software. A trusted sender domain does not subtract
+from the risk score.
 If a message is marked **Suspicious** or **Needs caution**, its page overlay lets
 you mark it as safe or undo that mark later. This is a personal annotation:
 TRIAGE keeps the original automated score and evidence unchanged, and the
@@ -235,6 +246,5 @@ independently labeled emails.
 
 * Rules can miss new or cleverly worded scams, and can wrongly flag legitimate emails (for example a real fee notice).
 * Sender identity is not verified – a trusted-looking domain can be spoofed.
-* TRIAGE cannot say which of two conflicting timetables is official.
 * The sample set is synthetic and the rules were tuned on it, so its accuracy figures are optimistic;
   evaluate on fresh emails for honest numbers.
