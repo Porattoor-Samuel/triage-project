@@ -6,7 +6,14 @@ from email.message import EmailMessage
 
 import pytest
 
-from evaluate_extension_corpus import Sample, _validate_archive, print_report, score_with_extension
+from evaluate_extension_corpus import (
+    Sample,
+    _validate_archive,
+    load_samples,
+    print_comparison,
+    print_report,
+    score_with_extension,
+)
 from triage import Email
 
 
@@ -103,6 +110,71 @@ def test_extension_recognizes_qr_and_remote_access_requests():
     assert results[0]["threat"] == "Needs caution"
     assert "Requests remote-control software" in results[1]["evidence_rules"]
     assert results[1]["threat"] == "Needs caution"
+
+
+@pytest.mark.skipif(NODE is None, reason="Node.js is required to exercise the extension scoring code")
+def test_offline_runner_can_score_a_supplied_baseline_script(tmp_path):
+    baseline_script = tmp_path / "baseline.js"
+    baseline_script.write_text(
+        'module.exports = { analyze: () => ({ threat: "Suspicious", threatScore: 5, '
+        'priority: "High", topic: "Other", threatEvidence: [] }) };',
+        encoding="utf-8",
+    )
+    sample = Sample("sample-1", "test", "threat", Email("1", "sender@example.invalid", "Notice", "Body"))
+
+    result = score_with_extension([sample], node=NODE, content_script=baseline_script)[0]
+
+    assert result["threat"] == "Suspicious"
+    assert result["threat_score"] == 5
+
+
+def test_load_samples_includes_threat_and_benign_labeled_csv_rows(tmp_path):
+    csv_path = tmp_path / "labeled.csv"
+    csv_path.write_text(
+        "id,sender,subject,body,expected_threat\n"
+        "t1,alerts@example.invalid,Verify,Enter your password,Suspicious\n"
+        "b1,staff@example.edu,Reminder,Class starts tomorrow,No warning signs found\n",
+        encoding="utf-8",
+    )
+
+    samples = load_samples([], [], [csv_path])
+
+    assert [sample.source_class for sample in samples] == ["threat", "benign"]
+    assert [sample.sample_id for sample in samples] == ["labelled-1-000001", "labelled-1-000002"]
+
+
+def test_labeled_csv_rejects_unknown_threat_label(tmp_path):
+    csv_path = tmp_path / "unlabeled.csv"
+    csv_path.write_text(
+        "id,sender,subject,body,expected_threat\n"
+        "u1,sender@example.invalid,Notice,Body,uncertain\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="Unsupported expected_threat label"):
+        load_samples([], [], [csv_path])
+
+
+def test_comparison_reports_paired_decision_changes(capsys):
+    samples = [
+        Sample("t1", "test", "threat", Email("t1", "", "", "")),
+        Sample("b1", "test", "benign", Email("b1", "", "", "")),
+    ]
+    baseline_results = [
+        {"threat": "No warning signs found", "threat_score": 0},
+        {"threat": "No warning signs found", "threat_score": 0},
+    ]
+    current_results = [
+        {"threat": "Needs caution", "threat_score": 2},
+        {"threat": "Needs caution", "threat_score": 2},
+    ]
+
+    print_comparison(samples, baseline_results, current_results, "baseline-ref")
+
+    output = capsys.readouterr().out
+    assert "Baseline baseline-ref" in output
+    assert "newly caught threats=1" in output
+    assert "new benign warnings=1" in output
 
 
 def test_archive_rejects_path_traversal():

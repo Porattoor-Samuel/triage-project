@@ -69,21 +69,28 @@ scoring implementation over local MBOX files or tar archives of EML messages.
 It does not upload or extract archives to disk, open links, or print email
 content. Node.js is required. The optional CSV contains generated IDs,
 source class, predicted labels, scores, and matched rule names only.
+It can also score labeled TRIAGE CSVs and compare the current rules with the
+`extension/content.js` from a local Git commit using `--baseline-ref`.
 
 Example on Windows:
 
 ```powershell
 python evaluate_extension_corpus.py `
-  --threat "C:\data\phishing.mbox" `
+  --baseline-ref ed24741 `
+  --labelled-csv "data\threat_type_accuracy_300.csv" `
   --benign "C:\data\hard_ham.tar.bz2" `
   --results-csv "data\real_evaluation\extension_results.csv"
 ```
 
-Repeat `--threat` and `--benign` for additional corpora. The report shows
-combined and per-corpus precision, recall, false-positive rate, and accuracy,
-plus a score-threshold sweep from 1 to 5 to guide development calibration.
+`--labelled-csv` expects an `expected_threat` column containing `Suspicious`,
+`Needs caution`, or `No warning signs found` labels. Repeat `--threat`,
+`--benign`, or `--labelled-csv` for additional corpora. When `--baseline-ref`
+is supplied, both versions are run on the identical messages; the report
+compares precision, recall, false-positive rate, accuracy, and changed
+decisions, then shows per-corpus results and score-threshold sweeps for each.
 Choose thresholds on development data and reserve separate examples for final
-evaluation.
+evaluation. The built-in labeled CSV is synthetic and is not a real-world
+performance estimate.
 It treats each corpus's supplied class as ground truth; errors in those labels
 and dataset bias are not measured. This tests the extension scoring logic on
 parsed message content, **not** Gmail/Outlook DOM extraction, sender detection,

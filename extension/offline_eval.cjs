@@ -1,6 +1,10 @@
 "use strict";
 
-const { analyze } = require("./content.js");
+const path = require("path");
+const contentScript = process.argv[2]
+  ? path.resolve(process.argv[2])
+  : path.join(__dirname, "content.js");
+const { analyze } = require(contentScript);
 
 let input = "";
 process.stdin.setEncoding("utf8");
